@@ -22,10 +22,8 @@ from comms.conv_coding import ConvolutionalCodec
 from comms.ldpc_coding import IrregularLDPCCodec
 from comms.uav_channel import UAVRelayNetwork
 from metrics.security_metrics import (
-    evaluate_image_security, compute_ssim, compute_npcr_and_uaci, compute_dft_spectrum
+    evaluate_image_security, compute_ssim, compute_dft_spectrum
 )
-from metrics.sbox_metrics import evaluate_sbox_all
-from core.sbox import get_table4_sbox
 from test_images.create_samples import generate_aerial_recon_image
 
 app = Flask(__name__)
@@ -40,12 +38,6 @@ HTML_TEMPLATE = """
     <title>UAV Military Reconnaissance Secure Communication Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        .radar-grid {
-            background-image: radial-gradient(rgba(16, 185, 129, 0.15) 1px, transparent 0);
-            background-size: 24px 24px;
-        }
-    </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Header -->
@@ -147,10 +139,10 @@ HTML_TEMPLATE = """
                         <span class="text-xs font-semibold uppercase text-slate-300 flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-blue-400"></span> 1. Plain Reconnaissance Target
                         </span>
-                        <span id="plainEntropyBadge" class="text-xs text-slate-400 font-mono">H: 6.36</span>
+                        <span id="plainEntropyBadge" class="text-xs text-slate-400 font-mono">H: -</span>
                     </div>
                     <div class="p-4 flex justify-center bg-black/40">
-                        <img id="imgPlain" src="" alt="Plain Reconnaissance Image" class="w-64 h-64 object-cover rounded border border-slate-800">
+                        <img id="imgPlain" src="" alt="Click Run to generate" class="w-64 h-64 object-cover rounded border border-slate-800 text-xs text-slate-500">
                     </div>
                 </div>
 
@@ -160,10 +152,10 @@ HTML_TEMPLATE = """
                         <span class="text-xs font-semibold uppercase text-slate-300 flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-red-400"></span> 2. GA + DNA Encrypted
                         </span>
-                        <span id="encEntropyBadge" class="text-xs text-emerald-400 font-mono font-bold">H: 7.9991</span>
+                        <span id="encEntropyBadge" class="text-xs text-emerald-400 font-mono font-bold">H: -</span>
                     </div>
                     <div class="p-4 flex justify-center bg-black/40">
-                        <img id="imgEncrypted" src="" alt="Encrypted Image" class="w-64 h-64 object-cover rounded border border-slate-800">
+                        <img id="imgEncrypted" src="" alt="Click Run to generate" class="w-64 h-64 object-cover rounded border border-slate-800 text-xs text-slate-500">
                     </div>
                 </div>
 
@@ -173,10 +165,10 @@ HTML_TEMPLATE = """
                         <span class="text-xs font-semibold uppercase text-slate-300 flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-emerald-400"></span> 3. Restored at Destination
                         </span>
-                        <span id="ssimBadge" class="text-xs text-emerald-400 font-mono font-bold">SSIM: 1.0000</span>
+                        <span id="ssimBadge" class="text-xs text-emerald-400 font-mono font-bold">SSIM: -</span>
                     </div>
                     <div class="p-4 flex justify-center bg-black/40">
-                        <img id="imgRestored" src="" alt="Restored Image" class="w-64 h-64 object-cover rounded border border-slate-800">
+                        <img id="imgRestored" src="" alt="Click Run to generate" class="w-64 h-64 object-cover rounded border border-slate-800 text-xs text-slate-500">
                     </div>
                 </div>
             </div>
@@ -200,48 +192,48 @@ HTML_TEMPLATE = """
                             <tbody class="divide-y divide-slate-800 font-mono text-slate-300">
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Reconstruction SSIM</td>
-                                    <td id="m_ssim" class="py-2.5 text-emerald-400 font-bold">1.000000</td>
+                                    <td id="m_ssim" class="py-2.5 text-emerald-400 font-bold">-</td>
                                     <td class="py-2.5 text-slate-500">1.000000 (Lossless)</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Encrypted Entropy (H_E)</td>
-                                    <td id="m_he" class="py-2.5 text-emerald-400 font-bold">7.99912</td>
-                                    <td class="py-2.5 text-slate-500">> 7.9990 (Max: 8.0)</td>
+                                    <td id="m_he" class="py-2.5 text-emerald-400 font-bold">-</td>
+                                    <td class="py-2.5 text-slate-500">&gt; 7.9990 (Max: 8.0)</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Horizontal Correlation (H)</td>
-                                    <td id="m_corr_h" class="py-2.5 text-emerald-400">0.00771</td>
+                                    <td id="m_corr_h" class="py-2.5 text-emerald-400">-</td>
                                     <td class="py-2.5 text-slate-500">~ 0.00</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Vertical Correlation (V)</td>
-                                    <td id="m_corr_v" class="py-2.5 text-emerald-400">0.00432</td>
+                                    <td id="m_corr_v" class="py-2.5 text-emerald-400">-</td>
                                     <td class="py-2.5 text-slate-500">~ 0.00</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Diagonal Correlation (D)</td>
-                                    <td id="m_corr_d" class="py-2.5 text-emerald-400">0.00959</td>
+                                    <td id="m_corr_d" class="py-2.5 text-emerald-400">-</td>
                                     <td class="py-2.5 text-slate-500">~ 0.00</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Mean Squared Error (MSE)</td>
-                                    <td id="m_mse" class="py-2.5">6827.86</td>
+                                    <td id="m_mse" class="py-2.5">-</td>
                                     <td class="py-2.5 text-slate-500">7644 - 10551</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Peak SNR (PSNR)</td>
-                                    <td id="m_psnr" class="py-2.5">9.78 dB</td>
-                                    <td class="py-2.5 text-slate-500">< 10.0 dB</td>
+                                    <td id="m_psnr" class="py-2.5">-</td>
+                                    <td class="py-2.5 text-slate-500">&lt; 10.0 dB</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Post-Decoding BER</td>
-                                    <td id="m_ber" class="py-2.5 text-emerald-400 font-bold">0.00e+00</td>
-                                    <td class="py-2.5 text-slate-500">< 1e-4</td>
+                                    <td id="m_ber" class="py-2.5 text-emerald-400 font-bold">-</td>
+                                    <td class="py-2.5 text-slate-500">&lt; 1e-4</td>
                                 </tr>
                                 <tr>
                                     <td class="py-2.5 font-sans font-medium text-white">Encryption Latency</td>
-                                    <td id="m_time" class="py-2.5">0.103 s</td>
-                                    <td class="py-2.5 text-slate-500">< 0.72 s</td>
+                                    <td id="m_time" class="py-2.5">-</td>
+                                    <td class="py-2.5 text-slate-500">&lt; 0.72 s</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -259,7 +251,7 @@ HTML_TEMPLATE = """
                         </p>
                     </div>
                     <div class="bg-black/40 rounded-lg p-2 border border-slate-800 flex justify-center">
-                        <img id="imgDft" src="" alt="DFT Spectrum" class="w-full max-h-56 object-contain rounded">
+                        <img id="imgDft" src="" alt="Click Run to generate DFT Spectrum" class="w-full max-h-56 object-contain rounded text-xs text-slate-500">
                     </div>
                 </div>
             </div>
@@ -280,14 +272,13 @@ HTML_TEMPLATE = """
     </main>
 
     <footer class="border-t border-slate-800/80 bg-slate-900/40 py-6 text-center text-xs text-slate-500">
-        Deployed on Render • IEEE Access (2024) UAV Reconnaissance Cryptosystem • Ready for Military Edge Deployments
+        Deployed on Render • IEEE Access (2024) UAV Reconnaissance Cryptosystem
     </footer>
 
     <script>
         async function runSimulation() {
             const btn = document.getElementById('runBtn');
             const loader = document.getElementById('loader');
-            const resultsSection = document.getElementById('resultsSection');
             btn.disabled = true;
             btn.classList.add('opacity-50');
             loader.classList.remove('hidden');
@@ -326,6 +317,8 @@ HTML_TEMPLATE = """
                     document.getElementById('plainEntropyBadge').innerText = 'H: ' + data.metrics.entropy_plain.toFixed(2);
                     document.getElementById('encEntropyBadge').innerText = 'H: ' + data.metrics.entropy_enc.toFixed(4);
                     document.getElementById('ssimBadge').innerText = 'SSIM: ' + data.metrics.ssim.toFixed(4);
+                } else {
+                    alert('Server error: ' + (data.message || 'Unknown error'));
                 }
             } catch (err) {
                 alert('Simulation error: ' + err);
@@ -340,17 +333,15 @@ HTML_TEMPLATE = """
             e.preventDefault();
             runSimulation();
         });
-
-        // Run automatically once on load
-        window.addEventListener('DOMContentLoaded', runSimulation);
     </script>
 </body>
 </html>
 """
 
+
 def arr_to_base64_png(arr: np.ndarray) -> str:
     """Convert numpy array (image) to base64 PNG string."""
-    img = Image.fromarray(arr.astype(np.uint8))
+    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
     buffered = io.BytesIO()
     img.save(buffered, format="PNG")
     return base64.b64encode(buffered.getvalue()).decode("utf-8")
@@ -359,7 +350,7 @@ def arr_to_base64_png(arr: np.ndarray) -> str:
 def fig_to_base64_png(fig) -> str:
     """Convert matplotlib figure to base64 PNG string."""
     buffered = io.BytesIO()
-    fig.savefig(buffered, format="PNG", bbox_inches='tight', dpi=150)
+    fig.savefig(buffered, format="PNG", bbox_inches='tight', facecolor=fig.get_facecolor(), dpi=100)
     plt.close(fig)
     return base64.b64encode(buffered.getvalue()).decode("utf-8")
 
@@ -376,120 +367,125 @@ def health():
 
 @app.route('/api/simulate', methods=['POST'])
 def simulate():
-    req = request.get_json() or {}
-    target = req.get('target', 'airfield_552')
-    coding_type = req.get('coding', 'conv')
-    snr_db = float(req.get('snr', 8.0))
-    topology = req.get('topology', '3x3')
+    try:
+        req = request.get_json(silent=True) or {}
+        target = req.get('target', 'airfield_552')
+        coding_type = req.get('coding', 'conv')
+        snr_db = float(req.get('snr', 8.0))
+        topology = req.get('topology', '3x3')
 
-    # Parse topology (e.g. "3x3" -> 3 clusters, 3 relays)
-    if 'x' in topology:
-        parts = topology.split('x')
-        num_clusters = int(parts[0])
-        num_relays = int(parts[1])
-    else:
-        num_clusters, num_relays = 1, 1
+        # Parse topology (e.g. "3x3" -> 3 clusters, 3 relays)
+        if 'x' in topology:
+            parts = topology.split('x')
+            num_clusters = max(1, int(parts[0]))
+            num_relays = max(1, int(parts[1]))
+        else:
+            num_clusters, num_relays = 1, 1
 
-    # Generate synthetic reconnaissance target (128x128 for rapid interactive web responses)
-    res = 48
-    seed_map = {'airfield_552': 552, 'hangar_550': 550, 'runway_17': 17}
-    target_seed = seed_map.get(target, 552)
+        # 32x32 for fast web responses on Render free tier
+        res = 32
+        seed_map = {'airfield_552': 552, 'hangar_550': 550, 'runway_17': 17}
+        target_seed = seed_map.get(target, 552)
 
-    plain_arr = generate_aerial_recon_image(res, res, filename=f"cache_{target_seed}.png")
+        plain_arr = generate_aerial_recon_image(res, res, filename=f"cache_{target_seed}.png")
 
-    # 1. Encryption
-    t0 = time.time()
-    crypto = DualLayerCryptosystem(seed1=1234, seed3=3456, seed4=4567, use_table4_sbox=True)
-    enc_arr, orig_shape = crypto.encrypt_image(plain_arr)
-    t_enc = time.time() - t0
+        # 1. Encryption
+        t0 = time.time()
+        crypto = DualLayerCryptosystem(seed1=1234, seed3=3456, seed4=4567, use_table4_sbox=True)
+        enc_arr, orig_shape = crypto.encrypt_image(plain_arr)
+        t_enc = time.time() - t0
 
-    # 2. Channel Coding & Modulation
-    cipher_bits = crypto.bytes_to_bits(enc_arr)
-    mod = BPSKModulator()
+        # 2. Channel Coding & Modulation
+        cipher_bits = crypto.bytes_to_bits(enc_arr)
+        mod = BPSKModulator()
 
-    if coding_type == 'ldpc':
-        ldpc = IrregularLDPCCodec(n=1200, k=600, max_iter=20)
-        n_blocks = len(cipher_bits) // ldpc.k
-        rem = len(cipher_bits) % ldpc.k
-        pad_len = (ldpc.k - rem) if rem != 0 else 0
-        padded_bits = np.pad(cipher_bits, (0, pad_len), 'constant')
-        n_blocks = len(padded_bits) // ldpc.k
+        if coding_type == 'ldpc':
+            ldpc = IrregularLDPCCodec(n=1200, k=600, max_iter=10)
+            rem = len(cipher_bits) % ldpc.k
+            pad_len = (ldpc.k - rem) if rem != 0 else 0
+            padded_bits = np.pad(cipher_bits, (0, pad_len), 'constant')
+            n_blocks = len(padded_bits) // ldpc.k
 
-        coded_blocks = [ldpc.encode(padded_bits[b*ldpc.k:(b+1)*ldpc.k]) for b in range(n_blocks)]
-        tx_symbols = mod.modulate(np.concatenate(coded_blocks))
-    else:
-        conv = ConvolutionalCodec()
-        coded_bits = conv.encode(cipher_bits)
-        tx_symbols = mod.modulate(coded_bits)
+            coded_blocks = [ldpc.encode(padded_bits[b * ldpc.k:(b + 1) * ldpc.k]) for b in range(n_blocks)]
+            tx_symbols = mod.modulate(np.concatenate(coded_blocks))
+        else:
+            conv = ConvolutionalCodec()
+            coded_bits = conv.encode(cipher_bits)
+            tx_symbols = mod.modulate(coded_bits)
 
-    # 3. UAV Multi-Hop Channel
-    fanet = UAVRelayNetwork(num_clusters=num_clusters, drones_per_cluster=num_relays)
-    if num_clusters == 1 and num_relays == 1:
-        rx_symbols = fanet.transmit_los(tx_symbols, snr_db)
-    else:
-        rx_symbols = fanet.transmit_df_relays(tx_symbols, snr_db=snr_db, active_relays=num_relays)
+        # 3. UAV Multi-Hop Channel
+        fanet = UAVRelayNetwork(num_clusters=num_clusters, drones_per_cluster=num_relays)
+        if num_clusters == 1 and num_relays == 1:
+            rx_symbols = fanet.transmit_los(tx_symbols, snr_db)
+        else:
+            rx_symbols = fanet.transmit_df_relays(tx_symbols, snr_db=snr_db, active_relays=num_relays)
 
-    # 4. Decoding
-    if coding_type == 'ldpc':
-        rx_blocks = rx_symbols.reshape((n_blocks, ldpc.n))
-        dec_blocks = []
-        noise_var = 1.0 / (10.0 ** (snr_db / 10.0))
-        for b in range(n_blocks):
-            llrs = mod.demodulate_soft_llr(rx_blocks[b], noise_var)
-            dec_block, _ = ldpc.decode_bp(llrs)
-            dec_blocks.append(dec_block)
-        dec_bits = np.concatenate(dec_blocks)[:len(cipher_bits)]
-    else:
-        dec_bits = conv.decode_soft(rx_symbols, orig_length=len(cipher_bits))
+        # 4. Decoding
+        if coding_type == 'ldpc':
+            rx_blocks = rx_symbols.reshape((n_blocks, ldpc.n))
+            dec_blocks = []
+            noise_var = 1.0 / (10.0 ** (snr_db / 10.0))
+            for b in range(n_blocks):
+                llrs = mod.demodulate_soft_llr(rx_blocks[b], noise_var)
+                dec_block, _ = ldpc.decode_bp(llrs)
+                dec_blocks.append(dec_block)
+            dec_bits = np.concatenate(dec_blocks)[:len(cipher_bits)]
+        else:
+            dec_bits = conv.decode_soft(rx_symbols, orig_length=len(cipher_bits))
 
-    bit_errs = int(np.sum(cipher_bits != dec_bits))
-    ber = float(bit_errs / len(cipher_bits))
+        bit_errs = int(np.sum(cipher_bits != dec_bits))
+        ber = float(bit_errs / len(cipher_bits))
 
-    # 5. Decryption
-    rx_bytes = crypto.bits_to_bytes(dec_bits)
-    rx_enc_arr = rx_bytes[:enc_arr.size].reshape(orig_shape)
-    restored_arr = crypto.decrypt_image(rx_enc_arr, orig_shape)
+        # 5. Decryption
+        rx_bytes = crypto.bits_to_bytes(dec_bits)
+        rx_enc_arr = rx_bytes[:enc_arr.size].reshape(orig_shape)
+        restored_arr = crypto.decrypt_image(rx_enc_arr, orig_shape)
 
-    # 6. Metrics
-    metrics = evaluate_image_security(plain_arr, enc_arr)
-    ssim_val = compute_ssim(plain_arr, restored_arr)
+        # 6. Metrics
+        metrics = evaluate_image_security(plain_arr, enc_arr)
+        ssim_val = compute_ssim(plain_arr, restored_arr)
 
-    # 7. Generate DFT Figure
-    dft_plain = compute_dft_spectrum(plain_arr)
-    dft_enc = compute_dft_spectrum(enc_arr)
+        # 7. Generate DFT Figure
+        dft_plain = compute_dft_spectrum(plain_arr)
+        dft_enc = compute_dft_spectrum(enc_arr)
 
-    fig, axes = plt.subplots(1, 2, figsize=(6, 3), facecolor='#020617')
-    axes[0].imshow(dft_plain, cmap='inferno')
-    axes[0].set_title("Plain Spectrum (Edges)", color='white', fontsize=8)
-    axes[0].axis('off')
+        fig, axes = plt.subplots(1, 2, figsize=(6, 3), facecolor='#020617')
+        axes[0].imshow(dft_plain, cmap='inferno')
+        axes[0].set_title("Plain Spectrum (Edges)", color='white', fontsize=8)
+        axes[0].axis('off')
 
-    axes[1].imshow(dft_enc, cmap='inferno')
-    axes[1].set_title("Encrypted Spectrum (White Noise)", color='white', fontsize=8)
-    axes[1].axis('off')
+        axes[1].imshow(dft_enc, cmap='inferno')
+        axes[1].set_title("Encrypted Spectrum (White Noise)", color='white', fontsize=8)
+        axes[1].axis('off')
 
-    dft_b64 = fig_to_base64_png(fig)
+        dft_b64 = fig_to_base64_png(fig)
 
-    return jsonify({
-        "status": "success",
-        "images": {
-            "plain": arr_to_base64_png(plain_arr),
-            "encrypted": arr_to_base64_png(enc_arr),
-            "restored": arr_to_base64_png(restored_arr),
-            "dft": dft_b64
-        },
-        "metrics": {
-            "ssim": ssim_val,
-            "mse": metrics['MSE'],
-            "psnr": metrics['PSNR'],
-            "entropy_plain": metrics['Entropy_Plain'],
-            "entropy_enc": metrics['Entropy_Encrypted'],
-            "corr_h": metrics['CC_Encrypted']['H'],
-            "corr_v": metrics['CC_Encrypted']['V'],
-            "corr_d": metrics['CC_Encrypted']['D'],
-            "ber": ber,
-            "encryption_time": t_enc
-        }
-    })
+        return jsonify({
+            "status": "success",
+            "images": {
+                "plain": arr_to_base64_png(plain_arr),
+                "encrypted": arr_to_base64_png(enc_arr),
+                "restored": arr_to_base64_png(restored_arr),
+                "dft": dft_b64
+            },
+            "metrics": {
+                "ssim": float(ssim_val),
+                "mse": float(metrics['MSE']),
+                "psnr": float(metrics['PSNR']),
+                "entropy_plain": float(metrics['Entropy_Plain']),
+                "entropy_enc": float(metrics['Entropy_Encrypted']),
+                "corr_h": float(metrics['CC_Encrypted']['H']),
+                "corr_v": float(metrics['CC_Encrypted']['V']),
+                "corr_d": float(metrics['CC_Encrypted']['D']),
+                "ber": float(ber),
+                "encryption_time": float(t_enc)
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            "status": "error",
+            "message": str(e)
+        }), 500
 
 
 if __name__ == '__main__':
