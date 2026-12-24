@@ -391,7 +391,7 @@ def simulate():
         num_clusters, num_relays = 1, 1
 
     # Generate synthetic reconnaissance target (128x128 for rapid interactive web responses)
-    res = 128
+    res = 48
     seed_map = {'airfield_552': 552, 'hangar_550': 550, 'runway_17': 17}
     target_seed = seed_map.get(target, 552)
 
